@@ -78,7 +78,9 @@ if (-not (Test-Path -LiteralPath $settingsPath)) {
     Write-Warning "Claude Code settings not found at $settingsPath - start Claude Code once, then re-run this installer. Skipping."
     return
 }
-$settings = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
+$settings = Get-Content -LiteralPath $settingsPath -Raw -Encoding UTF8 | ConvertFrom-Json
+
+$changed = $false
 
 $current = $null
 if ($settings.PSObject.Properties['statusLine']) {
@@ -86,12 +88,36 @@ if ($settings.PSObject.Properties['statusLine']) {
 }
 if ($current -eq $command) {
     Write-Host "Status line already configured -> $scriptPath"
-    return
+} else {
+    $statusLine = [pscustomobject]@{ type = 'command'; command = $command }
+    $settings | Add-Member -NotePropertyName statusLine -NotePropertyValue $statusLine -Force
+    Write-Host "Status line configured -> $scriptPath"
+    $changed = $true
 }
 
-$statusLine = [pscustomobject]@{ type = 'command'; command = $command }
-$settings | Add-Member -NotePropertyName statusLine -NotePropertyValue $statusLine -Force
-# WriteAllText writes UTF-8 without BOM (unlike Set-Content -Encoding utf8).
-[System.IO.File]::WriteAllText($settingsPath, (ConvertTo-OrderedJson $settings) + "`n")
-Write-Host "Status line configured in $settingsPath"
-Write-Host "  -> $scriptPath"
+$sessionScript = Join-Path $PSScriptRoot 'herdr-session.ps1'
+$sessionCommand = "powershell -NoProfile -ExecutionPolicy Bypass -File `"$($sessionScript -replace '\\', '/')`""
+if (-not $settings.PSObject.Properties['hooks']) {
+    $settings | Add-Member -NotePropertyName hooks -NotePropertyValue ([pscustomobject]@{})
+}
+foreach ($event in 'SessionStart', 'SessionEnd') {
+    $groups = @()
+    if ($settings.hooks.PSObject.Properties[$event]) { $groups = @($settings.hooks.$event) }
+    $mine = @($groups | Where-Object { @($_.hooks | Where-Object { $_.command -like '*herdr-session.ps1*' }).Count -gt 0 })
+    if ($mine.Count -eq 1 -and @($mine[0].hooks).Count -eq 1 -and $mine[0].hooks[0].command -eq $sessionCommand) {
+        Write-Host "$event hook already configured -> $sessionScript"
+        continue
+    }
+    $kept = @($groups | Where-Object { $mine -notcontains $_ })
+    $hook = [pscustomobject]@{ type = 'command'; command = $sessionCommand }
+    $kept += [pscustomobject]@{ hooks = @($hook) }
+    $settings.hooks | Add-Member -NotePropertyName $event -NotePropertyValue $kept -Force
+    Write-Host "$event hook configured -> $sessionScript"
+    $changed = $true
+}
+
+if ($changed) {
+    # WriteAllText writes UTF-8 without BOM (unlike Set-Content -Encoding utf8).
+    [System.IO.File]::WriteAllText($settingsPath, (ConvertTo-OrderedJson $settings) + "`n")
+    Write-Host "Saved $settingsPath"
+}

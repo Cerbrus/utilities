@@ -1,4 +1,4 @@
-function Select-DevFolder {
+﻿function Select-DevFolder {
     param([string[]]$Options)
     $esc = [char]27
     $cap = [Math]::Max(3, [Math]::Min(10, [Console]::WindowHeight - 6))
@@ -197,24 +197,38 @@ function Test-HerdrOnlyPaneInTab {
     return $tab.pane_count -eq 1
 }
 
+function Get-HerdrAppTerminal {
+    if ($env:HC_TERMINAL_ID -notmatch '^[A-Za-z0-9][A-Za-z0-9_-]*$') { return $null }
+    if (-not (Get-Command hc -ErrorAction SilentlyContinue)) { return $null }
+    try { return hc get $env:HC_TERMINAL_ID --json | ConvertFrom-Json } catch { return $null }
+}
+
 function Test-HerdrAppFirstTerminalInSpace {
-    if (-not $env:HC_TERMINAL_ID) { return $false }
-    if (-not (Get-Command hc -ErrorAction SilentlyContinue)) { return $false }
+    param($Terminal)
+    $space = $Terminal.labels.'herdr.space'
+    if (-not $space) { return $false }
     try {
-        $space = (hc get $env:HC_TERMINAL_ID --json | ConvertFrom-Json).labels.'herdr.space'
-        if (-not $space) { return $false }
         $terminals = @((hc ls --json --label "herdr.space=$space" | ConvertFrom-Json).terminals)
     } catch { return $false }
     return $terminals.Count -eq 1
 }
 
-function Test-HerdrCoreRestoring {
-    try {
-        $shell = Get-CimInstance Win32_Process -Filter "ProcessId=$PID"
-        $core = Get-CimInstance Win32_Process -Filter "ProcessId=$($shell.ParentProcessId)"
-    } catch { return $false }
-    if (-not $core -or $core.Name -ne 'herdr-core.exe') { return $false }
-    return ($shell.CreationDate - $core.CreationDate).TotalSeconds -lt 15
+function Test-HerdrAppTerminalRecovered {
+    param($Terminal)
+    if (-not $Terminal.created_ms) { return $false }
+    $created = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$Terminal.created_ms).LocalDateTime
+    return ((Get-Process -Id $PID).StartTime - $created).TotalSeconds -gt 10
+}
+
+function Resume-HerdrClaude {
+    $appHome = if ($env:HERDR_APP_HOME) { $env:HERDR_APP_HOME } else { Join-Path $HOME '.config\herdr-app' }
+    $file = Join-Path $appHome "data\claude-statusline\$($env:HC_TERMINAL_ID).session.json"
+    if (-not (Test-Path -LiteralPath $file)) { return }
+    try { $session = Get-Content -LiteralPath $file -Raw | ConvertFrom-Json } catch { return }
+    if ($session.session_id -notmatch '^[A-Za-z0-9-]+$') { return }
+    if ($session.cwd -and (Test-Path -LiteralPath $session.cwd -PathType Container)) { Set-Location -LiteralPath $session.cwd }
+    $env:DEV_AUTO_CLAUDE_STARTED = '1'
+    claude --resume $session.session_id
 }
 
 function Start-HerdrClaude {
@@ -224,7 +238,12 @@ function Start-HerdrClaude {
     if (($shellArgs -match '^-(c|command|f|file|e|ec|encodedcommand)$') -and -not ($shellArgs -match '^-(noe|noexit)$')) { return }
     if ($shellArgs -match '\bclaude\b') { return }
     if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { return }
-    if (-not ((Test-HerdrOnlyPaneInTab) -or ((Test-HerdrAppFirstTerminalInSpace) -and -not (Test-HerdrCoreRestoring)))) { return }
+    $terminal = Get-HerdrAppTerminal
+    if ($terminal -and (Test-HerdrAppTerminalRecovered $terminal)) {
+        Resume-HerdrClaude
+        return
+    }
+    if (-not ((Test-HerdrOnlyPaneInTab) -or ($terminal -and (Test-HerdrAppFirstTerminalInSpace $terminal)))) { return }
     $env:DEV_AUTO_CLAUDE_STARTED = '1'
     claude
 }

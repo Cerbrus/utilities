@@ -32,7 +32,7 @@ Do not actually run installers while developing unless asked — they modify the
 
 ### claude-statusline
 
-`pr-statusline.ps1` renders Claude Code's status line from the session JSON piped to stdin (branch, model, context bar, rate limits, caveman-mode flag). Inside a Herdr app pane (`HC_TERMINAL_ID`) it also writes the context percentage to `data\claude-statusline\<terminal id>.json` under the app's folder, for the `agent-cards` mod of herdr-mods. `Install.ps1` rewrites the `statusLine` entry in Claude Code's `settings.json` (respects `$env:CLAUDE_CONFIG_DIR`, defaults to `~\.claude`) to point at the repo copy, preserving all other settings via a JSON round-trip.
+`pr-statusline.ps1` renders Claude Code's status line from the session JSON piped to stdin (branch, model, context bar, rate limits, caveman-mode flag). Inside a Herdr app pane (`HC_TERMINAL_ID`) it also writes the context percentage to `data\claude-statusline\<terminal id>.json` under the app's folder, for the `agent-cards` mod of herdr-mods. `herdr-session.ps1`, a `SessionStart`/`SessionEnd` hook, keeps `<terminal id>.session.json` next to it with the conversation of that terminal until a normal exit; the powershell-profile resumes it when herdr-core brings the terminal back. `Install.ps1` rewrites the `statusLine` entry and the two hooks in Claude Code's `settings.json` (respects `$env:CLAUDE_CONFIG_DIR`, defaults to `~\.claude`) to point at the repo copy, preserving all other settings via a JSON round-trip.
 
 ### herdr-mods
 

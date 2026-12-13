@@ -208,6 +208,15 @@ function Test-HerdrAppFirstTerminalInSpace {
     return $terminals.Count -eq 1
 }
 
+function Test-HerdrCoreRestoring {
+    try {
+        $shell = Get-CimInstance Win32_Process -Filter "ProcessId=$PID"
+        $core = Get-CimInstance Win32_Process -Filter "ProcessId=$($shell.ParentProcessId)"
+    } catch { return $false }
+    if (-not $core -or $core.Name -ne 'herdr-core.exe') { return $false }
+    return ($shell.CreationDate - $core.CreationDate).TotalSeconds -lt 15
+}
+
 function Start-HerdrClaude {
     if ($env:CLAUDECODE -or $env:DEV_NO_AUTO_CLAUDE -or $env:DEV_AUTO_CLAUDE_STARTED) { return }
     $shellArgs = [Environment]::GetCommandLineArgs()
@@ -215,7 +224,7 @@ function Start-HerdrClaude {
     if (($shellArgs -match '^-(c|command|f|file|e|ec|encodedcommand)$') -and -not ($shellArgs -match '^-(noe|noexit)$')) { return }
     if ($shellArgs -match '\bclaude\b') { return }
     if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { return }
-    if (-not ((Test-HerdrOnlyPaneInTab) -or (Test-HerdrAppFirstTerminalInSpace))) { return }
+    if (-not ((Test-HerdrOnlyPaneInTab) -or ((Test-HerdrAppFirstTerminalInSpace) -and -not (Test-HerdrCoreRestoring)))) { return }
     $env:DEV_AUTO_CLAUDE_STARTED = '1'
     claude
 }

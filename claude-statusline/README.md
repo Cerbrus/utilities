@@ -16,13 +16,15 @@ Inside a Herdr app pane it also writes the context percentage to `data\claude-st
 
 A `SessionStart` and `SessionEnd` hook (`herdr-session.ps1`) records, per Herdr terminal, which conversation runs there in `data\claude-statusline\<terminal id>.session.json`. A normal exit (`/exit`, Ctrl+C, logout) removes it; anything else, such as a reboot, keeps it. When herdr-core brings the terminal back, the `powershell-profile` utility resumes that conversation with `claude --resume`.
 
+The same script, as a `Stop` and `Interrupt` hook, writes the background work still running when a turn ends (shells, watchers, background agents, workflows, from the hook's `background_tasks`, and scheduled wakeups from `session_crons`) to `data\claude-statusline\<terminal id>.tasks.json`, and removes it when nothing runs and at the start and end of a session. Agent Cards shows such an agent as Waiting instead of Idle and keeps it awake.
+
 ## Files
 
 | File | Purpose |
 |------|---------|
 | `pr-statusline.ps1` | The status line script; Claude Code pipes session JSON to it on stdin |
-| `herdr-session.ps1` | `SessionStart`/`SessionEnd` hook that records the conversation of a Herdr terminal |
-| `Install.ps1` | Points `statusLine` in Claude Code's `settings.json` at the script and adds the two hooks |
+| `herdr-session.ps1` | `SessionStart`/`SessionEnd` hook that records the conversation of a Herdr terminal; `Stop`/`Interrupt` hook that records its background work |
+| `Install.ps1` | Points `statusLine` in Claude Code's `settings.json` at the script and adds the hooks |
 
 ## Install
 
@@ -30,7 +32,7 @@ A `SessionStart` and `SessionEnd` hook (`herdr-session.ps1`) records, per Herdr 
 .\Install.ps1
 ```
 
-Updates the `statusLine` entry and the `SessionStart`/`SessionEnd` hooks in `settings.json` (in `$env:CLAUDE_CONFIG_DIR`, defaulting to `~\.claude`), preserving all other settings. If `settings.json` doesn't exist yet (Claude Code never started), the installer skips with a message — start Claude Code once and re-run. Idempotent. After moving this repo, re-run it: the entry references the script by absolute path.
+Updates the `statusLine` entry and the `SessionStart`, `SessionEnd`, `Stop` and `Interrupt` hooks in `settings.json` (in `$env:CLAUDE_CONFIG_DIR`, defaulting to `~\.claude`), preserving all other settings. If `settings.json` doesn't exist yet (Claude Code never started), the installer skips with a message — start Claude Code once and re-run. Idempotent. After moving this repo, re-run it: the entry references the script by absolute path.
 
 ## Test
 

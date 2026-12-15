@@ -100,7 +100,7 @@ $sessionCommand = "powershell -NoProfile -ExecutionPolicy Bypass -File `"$($sess
 if (-not $settings.PSObject.Properties['hooks']) {
     $settings | Add-Member -NotePropertyName hooks -NotePropertyValue ([pscustomobject]@{})
 }
-foreach ($event in 'SessionStart', 'SessionEnd') {
+foreach ($event in 'SessionStart', 'SessionEnd', 'Stop', 'Interrupt') {
     $groups = @()
     if ($settings.hooks.PSObject.Properties[$event]) { $groups = @($settings.hooks.$event) }
     $mine = @($groups | Where-Object { @($_.hooks | Where-Object { $_.command -like '*herdr-session.ps1*' }).Count -gt 0 })

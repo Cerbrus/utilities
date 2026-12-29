@@ -166,14 +166,20 @@ if ($Data -and $env:HERDR_ENV -and $env:HERDR_PANE_ID -and $env:HERDR_BIN_PATH) 
     }
 }
 
-if ($Data -and $env:HC_TERMINAL_ID -match '^[A-Za-z0-9][A-Za-z0-9_-]*$' -and $Data.context_window -and $null -ne $Data.context_window.used_percentage) {
+if ($Data -and $env:HC_TERMINAL_ID -match '^[A-Za-z0-9][A-Za-z0-9_-]*$') {
     $AppHome = if ($env:HERDR_APP_HOME) { $env:HERDR_APP_HOME } else { Join-Path $HOME ".config\herdr-app" }
     if (Test-Path -LiteralPath $AppHome) {
         try {
             $ContextDir = Join-Path $AppHome "data\claude-statusline"
             [void][System.IO.Directory]::CreateDirectory($ContextDir)
             $ContextFile = Join-Path $ContextDir "$($env:HC_TERMINAL_ID).json"
-            $ContextJson = '{"pct":' + [int][math]::Round([double]$Data.context_window.used_percentage) + '}'
+            $Context = [ordered]@{}
+            if ($Data.context_window -and $null -ne $Data.context_window.used_percentage) {
+                $Context.pct = [int][math]::Round([double]$Data.context_window.used_percentage)
+            }
+            if ($Data.model -and $Data.model.display_name) { $Context.model = [string]$Data.model.display_name }
+            if ($Data.effort -and $Data.effort.level) { $Context.effort = [string]$Data.effort.level }
+            $ContextJson = [pscustomobject]$Context | ConvertTo-Json -Compress
             $Existing = if (Test-Path -LiteralPath $ContextFile) { [System.IO.File]::ReadAllText($ContextFile) } else { $null }
             if ($Existing -ne $ContextJson) { [System.IO.File]::WriteAllText($ContextFile, $ContextJson) }
         } catch {}
